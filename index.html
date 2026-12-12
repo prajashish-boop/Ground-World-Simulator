@@ -197,4 +197,91 @@ gameLoop();
 </script>
 
 </body>
+</html> <!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820">
+<title>Ground World Simulator — India</title>
+<style>
+:root{--bg:#101820;--gold:#ffc928}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font-family:system-ui,Arial,sans-serif}
+header{padding:12px;background:#0b1218;display:flex;justify-content:space-between;align-items:center;gap:8px}.brand{font-weight:900;font-size:18px}.tag{font-size:11px;color:var(--gold)}
+main{max-width:760px;margin:auto}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;background:#172431}
+.stat{background:#243747;border-radius:9px;padding:7px 4px;text-align:center;font-size:11px;color:#a9bac8}.stat b{display:block;color:white;font-size:17px}
+canvas{display:block;width:100%;height:auto;aspect-ratio:600/440;background:#4d9b4a;touch-action:none}
+#message{margin:8px 10px;padding:10px;border-radius:9px;background:#243747;color:#ffe28a;text-align:center;font-size:13px;min-height:40px}
+.actions,.controls{padding:7px 10px;display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
+button{border:0;border-radius:10px;padding:11px 13px;font-weight:800;background:var(--gold);color:#17202a;font-size:13px;touch-action:manipulation}
+button.secondary{background:#304657;color:#fff}button.green{background:#1b9d67;color:white}button.red{background:#c94343;color:white}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);max-width:420px;margin:auto}.controls button{font-size:15px;min-height:48px}.controls .wide{grid-column:span 3}
+.info{margin:8px 10px 16px;padding:10px;background:#172431;border-radius:10px;font-size:12px;color:#a9bac8;line-height:1.6}.info b{color:white}
+.overlay{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:18px;z-index:5}.dialog{width:min(440px,100%);background:#1b2b39;border:1px solid #496071;border-radius:16px;padding:18px}.dialog p{color:#c4d0d9;font-size:14px}
+</style>
+</head>
+<body>
+<header><div><div class="brand">🇮🇳 GROUND WORLD SIMULATOR</div><div class="tag">INDIAN BUS DRIVING • DEMO BUILD 0.2</div></div><button class="secondary" id="pauseBtn">Ⅱ PAUSE</button></header>
+<main>
+<section class="stats">
+<div class="stat">🚍 SPEED<b><span id="speed">0</span> km/h</b></div><div class="stat">💰 WALLET<b>₹<span id="money">5,000</span></b></div><div class="stat">⛽ FUEL<b><span id="fuel">100</span>%</b></div><div class="stat">📍 DISTANCE<b><span id="distance">0.0</span> km</b></div>
+</section>
+<canvas id="game" width="600" height="440" aria-label="Bus driving game"></canvas>
+<div id="message">इंजन चालू है। सुरक्षित यात्रा शुरू करें!</div>
+<div class="actions"><button id="papersBtn" class="secondary">📄 दस्तावेज़</button><button id="fastagBtn" class="secondary">FASTag: ON</button><button id="refuelBtn" class="green">⛽ फ्यूल भरें</button><button id="restartBtn" class="red">↻ नई यात्रा</button></div>
+<div class="controls">
+<button class="secondary" data-hold="left">⬅ LEFT</button><button id="hornBtn">📢 HORN</button><button class="secondary" data-hold="right">RIGHT ➡</button>
+<button class="green wide" data-hold="accelerate">▲ ACCELERATE</button><button class="red wide" data-hold="brake">▼ BRAKE</button>
+</div>
+<div class="info"><b>यात्रा के नियम:</b> लाल सिग्नल पर रुकें • टोल पर Cash/FASTag चुनें • RTO चेकिंग में वैध कागज़ दिखाएँ • फ्यूल खत्म होने से पहले पेट्रोल पंप जाएँ।<br>Keyboard: ↑ accelerate, ↓ brake, ← → steering, Space horn.</div>
+</main>
+<div class="overlay" id="overlay"><div class="dialog"><h2 id="dialogTitle">दस्तावेज़ जांच</h2><div id="dialogBody"></div><button id="dialogAction">ठीक है</button> <button class="secondary" id="dialogClose">बंद करें</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),$=id=>document.getElementById(id);
+const s={speed:0,money:5000,fuel:100,busX:258,roadOffset:0,distance:0,fastag:true,paused:false,gameOver:false,eventIndex:0,traffic:[],fuelStation:false,documents:{license:true,registration:true,insurance:true,fitness:true,permit:true},lastTime:0};
+const events=[{type:'signal',at:.65},{type:'toll',at:1.25},{type:'rto',at:2.0},{type:'fuel',at:2.8},{type:'signal',at:3.7},{type:'toll',at:4.5},{type:'rto',at:5.4}];
+let held={},hornUntil=0;
+function say(t){$('message').textContent=t}function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function ui(){$('speed').textContent=Math.round(s.speed);$('money').textContent=s.money.toLocaleString('en-IN');$('fuel').textContent=Math.ceil(s.fuel);$('distance').textContent=s.distance.toFixed(1);$('fastagBtn').textContent='FASTag: '+(s.fastag?'ON':'OFF')}
+function dialog(title,html,action){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;$('overlay').style.display='flex';$('dialogAction').onclick=()=>{action&&action();$('overlay').style.display='none'}}
+$('dialogClose').onclick=()=>$('overlay').style.display='none';
+$('papersBtn').onclick=()=>dialog('🗂️ बस के दस्तावेज़',Object.entries(s.documents).map(([k,v])=>'<p>'+({license:'ड्राइविंग लाइसेंस',registration:'RC / रजिस्ट्रेशन',insurance:'इंश्योरेंस',fitness:'फिटनेस सर्टिफिकेट',permit:'बस परमिट'}[k])+' — <b style="color:'+(v?'#39d98a':'#ff5b5b')+'">'+(v?'VALID':'EXPIRED')+'</b></p>').join(''));
+$('fastagBtn').onclick=()=>{s.fastag=!s.fastag;ui();say('FASTag '+(s.fastag?'चालू':'बंद')+' किया गया।')};
+$('refuelBtn').onclick=()=>{if(!s.fuelStation)return say('⛽ फ्यूल भरने के लिए पहले पेट्रोल पंप तक पहुँचें।');if(s.money<500)return say('पैसे कम हैं!');s.money-=500;s.fuel=100;s.fuelStation=false;ui();say('⛽ ₹500 में टैंक फुल!')};
+$('pauseBtn').onclick=()=>{s.paused=!s.paused;$('pauseBtn').textContent=s.paused?'▶ RESUME':'Ⅱ PAUSE';say(s.paused?'गेम रोका गया।':'यात्रा फिर शुरू!')};
+$('restartBtn').onclick=()=>{Object.assign(s,{speed:0,money:5000,fuel:100,busX:258,roadOffset:0,distance:0,eventIndex:0,traffic:[],fuelStation:false,paused:false,gameOver:false});$('pauseBtn').textContent='Ⅱ PAUSE';say('नई यात्रा शुरू! शुभ यात्रा।');ui()};
+function horn(){hornUntil=performance.now()+500;say('📢 पॉं-पॉं! कृपया रास्ता दें।')}
+$('hornBtn').onclick=horn;
+function accel(){if(s.fuel<=0){s.speed=0;s.gameOver=true;return say('⛽ फ्यूल खत्म! नई यात्रा शुरू करें।')}s.speed=clamp(s.speed+.55,0,110)}
+function brake(){s.speed=clamp(s.speed-1.8,0,110)}
+function steer(d){s.busX=clamp(s.busX+d*5,105,410)}
+document.querySelectorAll('[data-hold]').forEach(b=>{let k=b.dataset.hold;b.onpointerdown=e=>{e.preventDefault();held[k]=true;b.setPointerCapture(e.pointerId)};['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>held[k]=false))});
+window.addEventListener('keydown',e=>{let m={ArrowUp:'accelerate',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',' ':'horn'};if(m[e.key]){e.preventDefault();held[m[e.key]]=true;if(e.key===' ')horn()}});
+window.addEventListener('keyup',e=>{let m={ArrowUp:'accelerate',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',' ':'horn'};if(m[e.key])held[m[e.key]]=false});
+function road(){ctx.fillStyle='#4e9b4a';ctx.fillRect(0,0,600,440);for(let y=-30+s.roadOffset%100;y<470;y+=100){ctx.fillStyle='#236c35';ctx.fillRect(20,y,30,32);ctx.fillRect(550,y+35,25,27);ctx.fillStyle='#8b633c';ctx.fillRect(33,y+20,5,20);ctx.fillRect(560,y+53,5,18)}ctx.fillStyle='#555b60';ctx.fillRect(75,0,450,440);ctx.fillStyle='#eee';ctx.fillRect(75,0,7,440);ctx.fillRect(518,0,7,440);ctx.fillStyle='#f8d84a';ctx.fillRect(87,0,3,440);ctx.fillRect(510,0,3,440);ctx.strokeStyle='white';ctx.lineWidth=5;ctx.setLineDash([32,28]);ctx.lineDashOffset=-s.roadOffset;ctx.beginPath();ctx.moveTo(300,0);ctx.lineTo(300,440);ctx.stroke();ctx.setLineDash([])}
+function bus(x,y,color,label){ctx.fillStyle='#171c20';ctx.fillRect(x-4,y+8,93,116);ctx.fillStyle=color;ctx.fillRect(x,y,85,112);ctx.fillStyle='#9ce4f5';ctx.fillRect(x+9,y+8,67,31);ctx.fillStyle='#243746';ctx.fillRect(x+9,y+44,67,36);ctx.fillStyle='#f6d23d';ctx.fillRect(x+13,y+49,59,25);ctx.fillStyle='#111';ctx.fillRect(x+10,y+87,65,12);ctx.fillStyle='white';ctx.font='bold 10px Arial';ctx.textAlign='center';ctx.fillText(label,x+42,y+106);ctx.fillStyle='#171717';[ [x-5,y+17],[x+83,y+17],[x-5,y+83],[x+83,y+83] ].forEach(p=>ctx.fillRect(p[0],p[1],7,20))}
+function signal(x,y){ctx.fillStyle='#20262b';ctx.fillRect(x,y,38,100);['RED','YELLOW','GREEN'].forEach((v,i)=>{ctx.fillStyle=s.signal===v?({RED:'#f33',YELLOW:'#ffd43b',GREEN:'#38df70'}[v]):'#50565b';ctx.beginPath();ctx.arc(x+19,y+18+i*31,11,0,Math.PI*2);ctx.fill()});ctx.fillStyle='#222';ctx.fillRect(x+16,y+100,6,36)}
+function eventDraw(e,y){
+if(e.type==='signal')signal(455,y);
+if(e.type==='toll'){ctx.fillStyle='#f1d34c';ctx.fillRect(198,y,115,12);ctx.fillStyle='white';ctx.fillRect(230,y+12,9,42);ctx.fillStyle='#d52d2d';ctx.fillRect(237,y+15,65,6);ctx.fillStyle='#171717';ctx.font='bold 13px Arial';ctx.fillText('TOLL PLAZA',200,y-8)}
+if(e.type==='rto'){ctx.fillStyle='white';ctx.fillRect(225,y,135,35);ctx.fillStyle='#d32f2f';ctx.font='bold 15px Arial';ctx.fillText('RTO CHECK',233,y+23)}
+if(e.type==='fuel'){ctx.fillStyle='white';ctx.fillRect(455,y,40,62);ctx.fillStyle='#e53935';ctx.fillRect(460,y+5,30,19);ctx.fillStyle='#222';ctx.font='bold 10px Arial';ctx.fillText('FUEL',462,y+18)}
+}
+function process(){let e=events[s.eventIndex];if(!e||s.distance<e.at)return;
+if(e.type==='signal'){if(s.speed>8){s.money=Math.max(0,s.money-500);say('🚨 रेड लाइट पार! ₹500 चालान।')}else say('🟢 सिग्नल पर सुरक्षित रुके!')}
+if(e.type==='toll'){let fee=120;if(s.fastag){s.money=Math.max(0,s.money-fee);say('🛣️ FASTag से ₹120 टोल कटे।')}else if(s.money>=fee){s.money-=fee;say('🛣️ ₹120 नकद टोल भुगतान सफल।')}else{s.speed=0;say('टोल के लिए पैसे कम हैं।')}}
+if(e.type==='rto'){if(Object.values(s.documents).some(v=>!v)){s.money=Math.max(0,s.money-1000);say('👮 कागज़ अधूरे! ₹1,000 जुर्माना।')}else say('👮 RTO जांच पूरी। सभी कागज़ वैध!')}
+if(e.type==='fuel'){s.fuelStation=true;say('⛽ पेट्रोल पंप आ गया! ऊपर फ्यूल भरें दबाएँ.')}
+s.eventIndex++;ui()}
+function traffic(dt){if(Math.random()<.012&&s.traffic.length<4)s.traffic.push({x:[155,350,420][Math.floor(Math.random()*3)],y:-130,color:['#df4545','#2d9dd6','#f3a52b'][Math.floor(Math.random()*3)],speed:12+Math.random()*22});s.traffic.forEach(v=>{v.y+=(s.speed-v.speed)*dt*.08+1.2;bus(v.x,v.y,v.color,'CITY BUS')});s.traffic=s.traffic.filter(v=>v.y<500);for(const v of s.traffic)if(v.y>270&&v.y<410&&Math.abs(v.x-s.busX)<68&&Math.abs(v.y-300)<100){s.speed=0;say('⚠️ आगे वाहन है! टक्कर से बचें।')}}
+function frame(now){let dt=Math.min((now-(s.lastTime||now))/16.67,2);s.lastTime=now;
+if(!s.paused&&!s.gameOver){if(held.accelerate)accel();if(held.brake)brake();if(held.left)steer(-1);if(held.right)steer(1);s.distance+=s.speed*dt/36000;s.fuel=Math.max(0,s.fuel-s.speed*dt*.00013);s.roadOffset=(s.roadOffset+s.speed*dt*.65)%100;process();if(s.fuel<=0){s.speed=0;s.gameOver=true;say('⛽ फ्यूल खत्म! नई यात्रा शुरू करें।')}ui()}
+road();let e=events[s.eventIndex];if(e){let y=70+(e.at-s.distance)*210;if(y>-170&&y<520)eventDraw(e,y)}
+traffic(dt);bus(s.busX,300,'#f2c21b','INDIA BUS');if(performance.now()<hornUntil){ctx.font='bold 18px Arial';ctx.fillText('📢',s.busX+25,285)}
+requestAnimationFrame(frame)}
+ui();requestAnimationFrame(frame);
+})();
+</script>
+</body>
 </html>
