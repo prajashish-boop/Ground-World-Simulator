@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ground World Simulator</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#17202a;color:white;
+ font-family:Arial;text-align:center
+}
+header{
+ background:#101820;padding:15px;
+ font-size:22px;font-weight:bold
+}
+.stats{
+ display:flex;justify-content:space-around;
+ padding:12px;background:#263746;
+ font-size:14px
+}
+canvas{
+ display:block;width:100%;max-width:600px;
+ height:430px;margin:auto;background:#438b43
+}
+.controls{padding:12px}
+button{
+ background:#ffc107;border:0;border-radius:10px;
+ padding:15px 20px;margin:5px;
+ font-size:17px;font-weight:bold
+}
+#message{padding:10px;color:#ffdb4d}
+</style>
+</head>
+
+<body>
+
+<header>🇮🇳 GROUND WORLD SIMULATOR</header>
+
+<div class="stats">
+ <span>🚍 Speed: <b id="speed">0</b></span>
+ <span>💰 ₹<b id="money">5000</b></span>
+ <span>⛽ <b id="fuel">100</b>%</span>
+</div>
+
+<canvas id="game" width="600" height="430"></canvas>
+
+<div id="message">अपनी बस यात्रा शुरू करें!</div>
+
+<div class="controls">
+ <button onclick="accelerate()">⬆ ACCELERATE</button>
+ <button onclick="brake()">⬇ BRAKE</button><br>
+ <button onclick="steer(-1)">⬅ LEFT</button>
+ <button onclick="steer(1)">RIGHT ➡</button>
+ <button onclick="horn()">📢 HORN</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let speed=0;
+let money=5000;
+let fuel=100;
+let busX=260;
+let roadLine=0;
+let signal="GREEN";
+let signalTimer=0;
+let fined=false;
+let tollPassed=false;
+
+function update(){
+ document.getElementById("speed").textContent=speed;
+ document.getElementById("money").textContent=money;
+ document.getElementById("fuel").textContent=fuel;
+}
+
+function accelerate(){
+ if(fuel<=0){
+  message("⛽ पेट्रोल खत्म! बस रुक गई।");
+  return;
+ }
+ speed=Math.min(120,speed+5);
+ fuel=Math.max(0,fuel-0.2);
+ update();
+}
+
+function brake(){
+ speed=Math.max(0,speed-15);
+ update();
+}
+
+function steer(dir){
+ busX=Math.max(100,Math.min(410,busX+dir*20));
+}
+
+function horn(){
+ message("📢 बस का हॉर्न बज रहा है!");
+}
+
+function message(text){
+ document.getElementById("message").textContent=text;
+}
+
+function drawRoad(){
+ ctx.fillStyle="#438b43";
+ ctx.fillRect(0,0,600,430);
+
+ ctx.fillStyle="#444";
+ ctx.fillRect(80,0,440,430);
+
+ ctx.strokeStyle="white";
+ ctx.lineWidth=5;
+ ctx.setLineDash([35,30]);
+ ctx.lineDashOffset=-roadLine;
+ ctx.beginPath();
+ ctx.moveTo(300,0);
+ ctx.lineTo(300,430);
+ ctx.stroke();
+ ctx.setLineDash([]);
+
+ roadLine+=speed/4;
+}
+
+function drawBus(){
+ ctx.fillStyle="#222";
+ ctx.fillRect(busX,300,85,115);
+
+ ctx.fillStyle="#f4c400";
+ ctx.fillRect(busX+7,300,71,108);
+
+ ctx.fillStyle="#83d9ef";
+ ctx.fillRect(busX+14,308,57,32);
+
+ ctx.fillStyle="black";
+ ctx.fillRect(busX+14,345,57,12);
+
+ ctx.fillStyle="red";
+ ctx.fillRect(busX+12,395,12,10);
+ ctx.fillRect(busX+61,395,12,10);
+
+ ctx.fillStyle="white";
+ ctx.font="12px Arial";
+ ctx.fillText("INDIA BUS",busX+14,380);
+}
+
+function drawSignal(){
+ ctx.fillStyle="#222";
+ ctx.fillRect(480,40,50,125);
+
+ ctx.fillStyle=signal==="RED"?"red":"#555";
+ ctx.beginPath();
+ ctx.arc(505,65,16,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle=signal==="GREEN"?"lime":"#555";
+ ctx.beginPath();
+ ctx.arc(505,115,16,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="white";
+ ctx.font="14px Arial";
+ ctx.fillText("TRAFFIC",470,185);
+}
+
+function gameLoop(){
+ drawRoad();
+ drawSignal();
+ drawBus();
+
+ signalTimer++;
+
+ if(signalTimer>900){
+  signal=signal==="GREEN"?"RED":"GREEN";
+  signalTimer=0;
+  fined=false;
+ }
+
+ if(signal==="RED" && speed>40 && !fined){
+  money=Math.max(0,money-500);
+  fined=true;
+  message("🚨 RED LIGHT! ₹500 का चालान!");
+  update();
+ }
+
+ if(signal==="GREEN" && fined){
+  message("🟢 रास्ता साफ है। सुरक्षित चलाएं!");
+  fined=false;
+ }
+
+ requestAnimationFrame(gameLoop);
+}
+
+update();
+gameLoop();
+</script>
+
+</body>
+</html>
